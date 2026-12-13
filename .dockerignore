@@ -1,0 +1,15 @@
+node_modules
+dist
+dist-ssr
+server
+Vagrant
+Vagrantfile
+e2e
+.git
+.github
+.env
+.env.*
+*.local
+*.md
+.vscode
+.idea

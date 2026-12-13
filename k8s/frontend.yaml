@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  labels:
+    app: encurtador
+    component: frontend
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: encurtador
+      component: frontend
+  template:
+    metadata:
+      labels:
+        app: encurtador
+        component: frontend
+    spec:
+      containers:
+        - name: frontend
+          # Imagem buildada dentro do Docker do Minikube (não existe em registry).
+          image: encurtador-frontend:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 80
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  labels:
+    app: encurtador
+    component: frontend
+spec:
+  # Distribui as requisições entre as 3 réplicas.
+  selector:
+    app: encurtador
+    component: frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

@@ -1,0 +1,121 @@
+# Schema do banco. O MySQL executa os arquivos de /docker-entrypoint-initdb.d/
+# só na primeira inicialização (volume vazio).
+# Mantenha em sincronia com server/schema.sql.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysql-schema
+  labels:
+    app: encurtador
+    component: mysql
+data:
+  schema.sql: |
+    CREATE DATABASE IF NOT EXISTS encurtador_url;
+
+    USE encurtador_url;
+
+    CREATE TABLE IF NOT EXISTS urls (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      short_code VARCHAR(10) NOT NULL UNIQUE,
+      original_url VARCHAR(2048) NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      access_count INT NOT NULL DEFAULT 0
+    );
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mysql-data
+  labels:
+    app: encurtador
+    component: mysql
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mysql
+  labels:
+    app: encurtador
+    component: mysql
+spec:
+  replicas: 1
+  # O volume é ReadWriteOnce: o pod antigo precisa sair antes do novo subir.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: encurtador
+      component: mysql
+  template:
+    metadata:
+      labels:
+        app: encurtador
+        component: mysql
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.4
+          ports:
+            - containerPort: 3306
+              name: mysql
+          env:
+            - name: MYSQL_DATABASE
+              value: encurtador_url
+          envFrom:
+            - secretRef:
+                name: mysql-secret
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+            - name: schema
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+          # Durante a inicialização o MySQL roda sem rede; o ping via TCP só
+          # responde quando o servidor definitivo está no ar.
+          readinessProbe:
+            exec:
+              command: ["mysqladmin", "ping", "-h", "127.0.0.1"]
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            exec:
+              command: ["mysqladmin", "ping", "-h", "127.0.0.1"]
+            initialDelaySeconds: 60
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: mysql-data
+        - name: schema
+          configMap:
+            name: mysql-schema
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+  labels:
+    app: encurtador
+    component: mysql
+spec:
+  selector:
+    app: encurtador
+    component: mysql
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: mysql
