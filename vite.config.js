@@ -10,6 +10,12 @@ export default defineConfig({
         target: 'http://localhost:3000',
         changeOrigin: true,
       },
+      // Short codes (7 caracteres) vão pro backend fazer o redirect, igual ao nginx.
+      // Também vale pro `vite preview`, que herda `server.proxy`.
+      '^/[A-Za-z0-9_-]{7}$': {
+        target: 'http://localhost:3000',
+        changeOrigin: true,
+      },
     },
   },
   test: {
